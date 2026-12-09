@@ -29,6 +29,9 @@ const CHUNK_SIZE = 16 * 1024 * 1024;
 const WINDOW_SECONDS = 20 * 60;
 // Safety cap when we don't know the duration up front (iterate-until-empty).
 const MAX_WINDOWS = 36; // 12h
+// Rough transcript density of spoken Portuguese (a 20-min window of a talk
+// yielded ~42k chars). Only drives the in-window progress estimate.
+const CHARS_PER_SECOND = 32;
 // Max File-API processing polls (~2s apart) before giving up.
 const MAX_ACTIVE_POLLS = 150; // ~5 min
 
@@ -281,12 +284,20 @@ export const transcribeWindow = internalAction({
         : startSec + WINDOW_SECONDS;
 
       const prefix = args.accumulated.length ? args.accumulated + "\n\n" : "";
+      const [bandLo, bandHi] = progressBand(windowIndex, windowCount);
+      await ctx.runMutation(api.transcriptions.updateTranscription, {
+        id: args.transcriptionId,
+        status: "processing",
+        progress: Math.round(bandLo),
+        windowIndex,
+        windowCount,
+      });
+      // Linear in streamed text vs. what a window of speech usually yields, so
+      // the bar keeps moving steadily instead of stalling near the band's top.
+      const expectedChars = Math.max(1, (endSec - startSec) * CHARS_PER_SECOND);
       const onProgress = (windowText: string) => {
-        const [bandLo, bandHi] = progressBand(windowIndex, windowCount);
-        const progress =
-          bandLo +
-          (1 - Math.exp(-windowText.length / 3000)) * (bandHi - bandLo);
-        return report(progress, prefix + windowText);
+        const fraction = Math.min(0.95, windowText.length / expectedChars);
+        return report(bandLo + fraction * (bandHi - bandLo), prefix + windowText);
       };
 
       const windowText = await runWindow(
@@ -301,8 +312,6 @@ export const transcribeWindow = internalAction({
       const isLastKnown =
         windowCount !== undefined && windowIndex + 1 >= windowCount;
       const reachedCap = windowIndex + 1 >= MAX_WINDOWS;
-      const [, bandHi] = progressBand(windowIndex, windowCount);
-
       let accumulated = args.accumulated;
       if (windowText !== null) {
         accumulated = prefix + windowText;

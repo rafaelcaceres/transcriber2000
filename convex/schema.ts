@@ -17,6 +17,10 @@ export default defineSchema({
     transcription: v.optional(v.string()),
     // 0-100, reflects real upload/processing/streaming milestones.
     progress: v.optional(v.number()),
+    // Which time window (0-based) of how many is being transcribed now, so the
+    // UI can say "trecho 2 de 5" instead of leaning on the % alone.
+    windowIndex: v.optional(v.number()),
+    windowCount: v.optional(v.number()),
     status: v.union(
       v.literal("uploading"),
       v.literal("processing"),

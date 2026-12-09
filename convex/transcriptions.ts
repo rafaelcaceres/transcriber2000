@@ -41,6 +41,8 @@ export const updateTranscription = mutation({
     id: v.id("transcriptions"),
     transcription: v.optional(v.string()),
     progress: v.optional(v.number()),
+    windowIndex: v.optional(v.number()),
+    windowCount: v.optional(v.number()),
     status: v.union(
       v.literal("uploading"),
       v.literal("processing"),

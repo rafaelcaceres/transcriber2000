@@ -1,16 +1,58 @@
 import { useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Copy, Download, CheckCircle, XCircle, ArrowLeft } from "lucide-react";
 import { WaveformIcon } from "./WaveformIcon";
 import { ProgressBar } from "./ProgressBar";
 
-function stageLabel(progress: number) {
+const clock = (sec: number) => {
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const mm = String(m).padStart(h ? 2 : 1, "0");
+  return h ? `${h}:${mm}h` : `${mm}min`;
+};
+
+const WINDOW_SECONDS = 20 * 60;
+
+function stageLabel(t: {
+  progress?: number;
+  windowIndex?: number;
+  windowCount?: number;
+  durationSeconds?: number;
+}) {
+  const progress = t.progress ?? 0;
   if (progress < 8) return "Preparando arquivo...";
   if (progress < 18) return "Enviando para o Gemini...";
-  if (progress < 45) return "Processando áudio...";
-  return "Transcrevendo...";
+  if (t.windowIndex === undefined) {
+    return progress < 45 ? "Processando áudio..." : "Transcrevendo...";
+  }
+  const start = t.windowIndex * WINDOW_SECONDS;
+  const end = t.durationSeconds
+    ? Math.min(start + WINDOW_SECONDS, t.durationSeconds)
+    : start + WINDOW_SECONDS;
+  const of = t.windowCount ? ` de ${t.windowCount}` : "";
+  return `Trecho ${t.windowIndex + 1}${of} · ${clock(start)}–${clock(end)}`;
+}
+
+// Keeps a scroll container pinned to the bottom as content grows, like a
+// terminal. Scrolling up pauses it; scrolling back to the bottom resumes.
+function useStickToBottom(dep: unknown) {
+  const ref = useRef<HTMLDivElement>(null);
+  const stick = useRef(true);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (el && stick.current) el.scrollTop = el.scrollHeight;
+  }, [dep]);
+
+  const onScroll = () => {
+    const el = ref.current;
+    if (!el) return;
+    stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+  };
+
+  return { ref, onScroll };
 }
 
 interface TranscriptionViewProps {
@@ -23,6 +65,7 @@ export function TranscriptionView({ transcriptionId, onBack }: TranscriptionView
     id: transcriptionId,
   });
   const [copied, setCopied] = useState(false);
+  const terminal = useStickToBottom(transcription?.transcription);
 
   const handleCopy = async () => {
     if (transcription?.transcription) {
@@ -86,7 +129,7 @@ export function TranscriptionView({ transcriptionId, onBack }: TranscriptionView
           <div className="max-w-md mx-auto">
             <ProgressBar
               value={transcription.progress ?? 0}
-              label={stageLabel(transcription.progress ?? 0)}
+              label={stageLabel(transcription)}
             />
             <div className="text-sm font-mono text-muted/40 mt-5 text-center">
               Áudios longos podem levar alguns minutos. Pode fechar a aba — a
@@ -94,13 +137,17 @@ export function TranscriptionView({ transcriptionId, onBack }: TranscriptionView
             </div>
           </div>
 
-          {/* Live preview of the transcript as it streams in */}
+          {/* Live preview of the transcript as it streams in, terminal-style */}
           {transcription.transcription && (
             <div className="mt-10 pt-8 border-t border-border">
-              <p className="text-sm leading-7 text-text-secondary/70 whitespace-pre-wrap font-light max-h-64 overflow-y-auto">
+              <div
+                ref={terminal.ref}
+                onScroll={terminal.onScroll}
+                className="h-80 overflow-y-auto rounded-lg bg-black/30 border border-border px-5 py-4 font-mono text-[13px] leading-6 text-text-secondary/80 whitespace-pre-wrap"
+              >
                 {transcription.transcription}
-                <span className="inline-block w-1.5 h-4 ml-0.5 -mb-0.5 bg-accent animate-pulse" />
-              </p>
+                <span className="inline-block w-2 h-4 ml-0.5 -mb-0.5 bg-accent animate-pulse" />
+              </div>
             </div>
           )}
         </div>
