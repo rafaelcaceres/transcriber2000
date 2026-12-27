@@ -1,6 +1,6 @@
 # Transcriber2000
 
-App de transcrição de áudio/vídeo usando React, Convex e Gemini AI.
+App de transcrição de áudio/vídeo usando React, Convex e Scribe v3 da ElevenLabs.
 
 ## Setup
 
@@ -21,14 +21,16 @@ Isso vai:
 - Criar um projeto no Convex
 - Gerar o arquivo `.env.local` com a URL do Convex
 
-### 3. Configurar API Key do Gemini
+### 3. Configurar as APIs
 
-1. Obtenha sua API key em: https://aistudio.google.com/apikey
-2. No terminal onde o Convex está rodando, configure a variável:
+Crie uma [chave da API](https://elevenlabs.io/app/settings/api-keys) com permissão de escrita em Speech to Text e leitura em User para consultar os créditos. Salve-a como
+`ELEVENLABS_API_KEY` em **Settings → Environment Variables** no painel do Convex.
+Para o GPT-Transcribe, configure também `OPENAI_API_KEY` no Convex. As chaves ficam no backend de cada ambiente. As tarifas em `convex/costs.ts` alimentam as estimativas antes do envio.
 
-```bash
-npx convex env set GEMINI_API_KEY "sua-api-key-aqui"
-```
+Para vídeos públicos do YouTube, configure `SUPADATA_API_KEY` somente no Convex.
+O app tenta as legendas diretas, depois a Supadata em [modo native](https://docs.supadata.ai/get-transcript)
+e, se autorizado no formulário, o Scribe v3. Consultas à Supadata podem consumir
+créditos mesmo sem legendas. O histórico reutiliza o resultado do mesmo vídeo.
 
 ### 4. Rodar o projeto
 
@@ -72,4 +74,4 @@ npx convex deploy
 - React + TypeScript + Vite
 - Convex (backend + database)
 - Tailwind CSS
-- Google Gemini 2.0 Flash API
+- ElevenLabs Speech to Text (`scribe_v3`)

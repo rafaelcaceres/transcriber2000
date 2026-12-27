@@ -1,3 +1,7 @@
+import { CreditBalance } from "./CreditBalance";
+import { estimateUsd, models, type Model } from "../../convex/costs";
+import { timestamp } from "../../convex/turns";
+import { formatUSD } from "../lib/formatUSD";
 import { useState, useCallback, useRef } from "react";
 import { useMutation } from "convex/react";
 import { api } from "../../convex/_generated/api";
@@ -31,10 +35,7 @@ function uploadWithProgress(
   });
 }
 
-// Read the media duration (seconds) straight from the browser — no ffmpeg
-// needed server-side. The action uses it to slice the transcription into time
-// windows. Resolves undefined if the format doesn't expose a finite duration
-// (e.g. some streamed webm), in which case the server falls back to probing.
+// Only read local metadata before the user confirms the upload.
 function getMediaDuration(file: File): Promise<number | undefined> {
   return new Promise((resolve) => {
     const url = URL.createObjectURL(file);
@@ -42,7 +43,9 @@ function getMediaDuration(file: File): Promise<number | undefined> {
       file.type.startsWith("video/") ? "video" : "audio"
     );
     el.preload = "metadata";
+    const timer = setTimeout(() => done(undefined), 8000);
     const done = (value: number | undefined) => {
+      clearTimeout(timer);
       URL.revokeObjectURL(url);
       resolve(value);
     };
@@ -83,13 +86,17 @@ export function FileUpload({ onUploadComplete }: FileUploadProps) {
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [model, setModel] = useState<Model>("scribe_v3");
+  const [duration, setDuration] = useState<number | undefined>();
+  const [reading, setReading] = useState(false);
+  const selection = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const generateUploadUrl = useMutation(api.transcriptions.generateUploadUrl);
   const createTranscription = useMutation(api.transcriptions.createTranscription);
 
-  const handleUpload = useCallback(
+  const selectFile = useCallback(
     async (file: File) => {
       setError(null);
 
@@ -98,13 +105,25 @@ export function FileUpload({ onUploadComplete }: FileUploadProps) {
         return;
       }
 
+      const version = ++selection.current;
       setSelectedFile(file);
+      setDuration(undefined);
+      setReading(true);
+      const seconds = await getMediaDuration(file);
+      if (selection.current !== version) return;
+      setDuration(seconds);
+      setReading(false);
+    }, []
+  );
+
+  async function handleUpload() {
+      const file = selectedFile;
+      if (!file || reading || isUploading) return;
+      setError(null);
       setUploadProgress(0);
       setIsUploading(true);
 
       try {
-        // Read duration in parallel with the upload — it never blocks it.
-        const durationPromise = getMediaDuration(file);
         const uploadUrl = await generateUploadUrl();
 
         const { storageId } = await uploadWithProgress(uploadUrl, file, (f) =>
@@ -115,7 +134,8 @@ export function FileUpload({ onUploadComplete }: FileUploadProps) {
           fileName: file.name,
           fileId: storageId as Id<"_storage">,
           mimeType: file.type,
-          durationSeconds: await durationPromise,
+          durationSeconds: duration,
+          model,
         });
 
         onUploadComplete(transcriptionId);
@@ -125,18 +145,16 @@ export function FileUpload({ onUploadComplete }: FileUploadProps) {
       } finally {
         setIsUploading(false);
       }
-    },
-    [generateUploadUrl, createTranscription, onUploadComplete]
-  );
+  }
 
   const handleDrop = useCallback(
     (e: React.DragEvent) => {
       e.preventDefault();
       setIsDragging(false);
       const file = e.dataTransfer.files[0];
-      if (file) handleUpload(file);
+      if (file) selectFile(file);
     },
-    [handleUpload]
+    [selectFile]
   );
 
   if (isUploading && selectedFile) {
@@ -163,7 +181,8 @@ export function FileUpload({ onUploadComplete }: FileUploadProps) {
     <div className="space-y-6">
       <div
         className={cn(
-          "relative border rounded-2xl py-20 px-16 text-center cursor-pointer transition-all overflow-hidden bg-surface",
+          "relative border rounded-2xl text-center cursor-pointer transition-all overflow-hidden bg-surface",
+          selectedFile ? "p-5" : "py-9 px-5",
           isDragging
             ? "border-accent/35 bg-[#131313]"
             : "border-border hover:border-accent/35 hover:bg-[#131313]"
@@ -174,6 +193,14 @@ export function FileUpload({ onUploadComplete }: FileUploadProps) {
         }}
         onDragLeave={() => setIsDragging(false)}
         onDrop={handleDrop}
+        role="button"
+        tabIndex={0}
+        onKeyDown={e => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            inputRef.current?.click();
+          }
+        }}
         onClick={() => inputRef.current?.click()}
       >
         {/* Glow effect */}
@@ -195,13 +222,24 @@ export function FileUpload({ onUploadComplete }: FileUploadProps) {
           accept={ACCEPTED_TYPES.join(",")}
           onChange={(e) => {
             const file = e.target.files?.[0];
-            if (file) handleUpload(file);
+            e.target.value = "";
+            if (file) selectFile(file);
           }}
         />
 
-        <div className="relative z-10">
+        {selectedFile ? (
+          <div className="relative flex items-center gap-4 text-left">
+            <div className="min-w-0 flex-1">
+              <div className="truncate font-medium">{selectedFile.name}</div>
+              <div className="text-sm mt-1 text-zinc-400 font-mono">
+                {formatSize(selectedFile.size)} · {reading ? "Lendo duração…" : duration ? timestamp(Math.round(duration)) : "Duração indisponível"}
+              </div>
+            </div>
+            <span className="text-sm text-accent">Trocar arquivo</span>
+          </div>
+        ) : <div className="relative z-10">
           {/* Music icon */}
-          <div className="w-18 h-18 mx-auto mb-8 bg-surface-hover border border-border rounded-2xl flex items-center justify-center">
+          <div className="w-12 h-12 mx-auto mb-4 bg-surface-hover border border-border rounded-2xl flex items-center justify-center">
             <svg
               width="28"
               height="28"
@@ -218,14 +256,14 @@ export function FileUpload({ onUploadComplete }: FileUploadProps) {
           </div>
 
           <div className="text-lg font-medium text-text mb-3">
-            Arraste um arquivo de áudio
+            Arraste um áudio ou vídeo
           </div>
           <div className="text-sm font-mono text-muted mt-1">
             ou clique para selecionar do computador
           </div>
 
           {/* Format tags */}
-          <div className="flex gap-2.5 justify-center flex-wrap mt-10">
+          <div className="flex gap-2.5 justify-center flex-wrap mt-5">
             {FORMAT_TAGS.map((f) => (
               <span
                 key={f}
@@ -235,8 +273,53 @@ export function FileUpload({ onUploadComplete }: FileUploadProps) {
               </span>
             ))}
           </div>
-        </div>
+        </div>}
       </div>
+
+      <fieldset>
+        <legend className="mb-3 font-medium">Modelo de transcrição</legend>
+        <div className="grid sm:grid-cols-2 gap-3">
+          {(["scribe_v3", "gpt-transcribe"] as const).map(id => {
+            const option = models[id];
+            return (
+              <label key={id} className={cn(
+                "rounded-2xl border p-5 cursor-pointer transition-colors focus-within:ring-1 focus-within:ring-accent",
+                model === id ? "border-accent/60 bg-accent-glow" : "border-border bg-surface hover:border-zinc-600"
+              )}>
+                <span className="flex items-center justify-between gap-2">
+                  <span className="text-lg font-medium">{option.name}</span>
+                  <input type="radio" name="model" value={id} checked={model === id}
+                    onChange={() => setModel(id)} className="size-4 accent-accent" />
+                </span>
+                <span className="block text-sm text-zinc-400 mt-1">{option.provider} · {formatUSD(option.rate)}/h</span>
+                <span className="block text-sm mt-3 text-zinc-300">
+                  {id === "scribe_v3" ? "Locutores e horários clicáveis" : "Texto contínuo com prévia ao vivo"}
+                </span>
+                {selectedFile && <span className="flex items-center justify-between gap-2 border-t border-white/10 pt-3 mt-4">
+                  <span className="text-sm text-zinc-400">Estimativa</span>
+                  <span className="font-mono">{reading ? "…" : formatUSD(estimateUsd(duration, option.rate))}</span>
+                </span>}
+              </label>
+            );
+          })}
+        </div>
+      </fieldset>
+      {model === "scribe_v3" && <CreditBalance duration={duration} />}
+      {selectedFile && (
+        <div className="space-y-3">
+          <p className="text-xs text-zinc-400" aria-live="polite">
+            {reading ? "Calculando custos…" : !duration
+              ? "Sem duração disponível, só é possível comparar as tarifas por hora."
+              : model === "gpt-transcribe"
+                ? "Estimativa para uma passagem pelo áudio. Trechos reprocessados podem aumentar o custo."
+                : "Estimativa pela duração do arquivo. O valor final depende do plano da ElevenLabs."}
+          </p>
+          <button type="button" disabled={reading} onClick={handleUpload}
+            className="w-full rounded-xl p-4 font-semibold text-bg bg-accent hover:brightness-95 cursor-pointer disabled:opacity-50">
+            Transcrever com {models[model].name}
+          </button>
+        </div>
+      )}
 
       {error && (
         <div className="bg-error/8 border border-error/20 rounded-lg px-6 py-5 text-xs font-mono text-error animate-fade-in">

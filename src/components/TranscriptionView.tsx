@@ -1,39 +1,40 @@
+import { models } from "../../convex/costs";
+import { RunCost } from "./RunCosts";
+import { SpeakerTranscript } from "./SpeakerTranscript";
 import { useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { useEffect, useRef, useState } from "react";
-import { Copy, Download, CheckCircle, XCircle, ArrowLeft } from "lucide-react";
+import { AlertTriangle, Copy, Download, CheckCircle, XCircle, ArrowLeft } from "lucide-react";
 import { WaveformIcon } from "./WaveformIcon";
 import { ProgressBar } from "./ProgressBar";
 
-const clock = (sec: number) => {
-  const h = Math.floor(sec / 3600);
-  const m = Math.floor((sec % 3600) / 60);
-  const mm = String(m).padStart(h ? 2 : 1, "0");
-  return h ? `${h}:${mm}h` : `${mm}min`;
+const clock = (totalSeconds: number) => {
+  const s = Math.round(totalSeconds);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const ss = String(s % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
 };
 
-const WINDOW_SECONDS = 20 * 60;
-
 function stageLabel(t: {
-  progress?: number;
-  windowIndex?: number;
-  windowCount?: number;
+  segmentStartSec?: number;
+  segmentEndSec?: number;
   durationSeconds?: number;
 }) {
-  const progress = t.progress ?? 0;
-  if (progress < 8) return "Preparando arquivo...";
-  if (progress < 18) return "Enviando para o Gemini...";
-  if (t.windowIndex === undefined) {
-    return progress < 45 ? "Processando áudio..." : "Transcrevendo...";
+  if (t.segmentStartSec === undefined || t.segmentEndSec === undefined) {
+    return "Preparando áudio...";
   }
-  const start = t.windowIndex * WINDOW_SECONDS;
-  const end = t.durationSeconds
-    ? Math.min(start + WINDOW_SECONDS, t.durationSeconds)
-    : start + WINDOW_SECONDS;
-  const of = t.windowCount ? ` de ${t.windowCount}` : "";
-  return `Trecho ${t.windowIndex + 1}${of} · ${clock(start)}–${clock(end)}`;
+  const of = t.durationSeconds ? ` de ${clock(t.durationSeconds)}` : "";
+  return `${clock(t.segmentStartSec)}–${clock(t.segmentEndSec)}${of}`;
 }
+
+const WARNING_LABELS = {
+  loop: "o modelo entrou em repetição",
+  blocked: "bloqueado pelo modelo",
+  truncated: "resposta interrompida",
+  sparse: "pouca fala para a duração (pode ser só uma pausa)",
+};
 
 // Keeps a scroll container pinned to the bottom as content grows, like a
 // terminal. Scrolling up pauses it; scrolling back to the bottom resumes.
@@ -65,7 +66,7 @@ export function TranscriptionView({ transcriptionId, onBack }: TranscriptionView
     id: transcriptionId,
   });
   const [copied, setCopied] = useState(false);
-  const terminal = useStickToBottom(transcription?.transcription);
+  const { ref: terminalRef, onScroll } = useStickToBottom(transcription?.transcription);
 
   const handleCopy = async () => {
     if (transcription?.transcription) {
@@ -100,6 +101,7 @@ export function TranscriptionView({ transcriptionId, onBack }: TranscriptionView
     );
   }
 
+  const spoken = transcription.turns?.map(t => t.text).join(" ") ?? transcription.transcription ?? "";
   return (
     <div className="space-y-10 animate-fade-in">
       {/* Header */}
@@ -115,10 +117,12 @@ export function TranscriptionView({ transcriptionId, onBack }: TranscriptionView
             {transcription.fileName}
           </h2>
           <div className="text-sm font-mono text-muted mt-1.5">
-            {transcription.mimeType}
+            {transcription.mimeType}{transcription.fromCaptions && " · Legendas do vídeo"}{transcription.model && " · " + models[transcription.model].name}
           </div>
         </div>
       </div>
+
+      <RunCost run={transcription} />
 
       {/* Processing state */}
       {transcription.status === "processing" && (
@@ -127,10 +131,14 @@ export function TranscriptionView({ transcriptionId, onBack }: TranscriptionView
             <WaveformIcon animate />
           </div>
           <div className="max-w-md mx-auto">
-            <ProgressBar
+            {transcription.youtubeId && !transcription.model ? (
+              <p className="text-center text-accent">Buscando legendas do YouTube…</p>
+            ) : transcription.model === "scribe_v3" ? (
+              <p className="text-center text-accent">Transcrevendo e identificando locutores…</p>
+            ) : <ProgressBar
               value={transcription.progress ?? 0}
               label={stageLabel(transcription)}
-            />
+            />}
             <div className="text-sm font-mono text-muted/40 mt-5 text-center">
               Áudios longos podem levar alguns minutos. Pode fechar a aba — a
               transcrição continua em segundo plano.
@@ -141,8 +149,8 @@ export function TranscriptionView({ transcriptionId, onBack }: TranscriptionView
           {transcription.transcription && (
             <div className="mt-10 pt-8 border-t border-border">
               <div
-                ref={terminal.ref}
-                onScroll={terminal.onScroll}
+                ref={terminalRef}
+                onScroll={onScroll}
                 className="h-80 overflow-y-auto rounded-lg bg-black/30 border border-border px-5 py-4 font-mono text-[13px] leading-6 text-text-secondary/80 whitespace-pre-wrap"
               >
                 {transcription.transcription}
@@ -153,11 +161,34 @@ export function TranscriptionView({ transcriptionId, onBack }: TranscriptionView
         </div>
       )}
 
+      {/* Finished, but some stretches may be missing */}
+      {transcription.status === "incomplete" && (
+        <div className="bg-yellow-400/8 border border-yellow-400/20 rounded-2xl px-8 py-6 animate-fade-in">
+          <div className="flex items-center gap-3 text-base font-medium text-yellow-400">
+            <AlertTriangle className="w-5 h-5 shrink-0" />
+            Transcrição possivelmente incompleta
+          </div>
+          <ul className="mt-4 space-y-1.5 text-sm font-mono text-text-secondary">
+            {transcription.warnings?.map((w) => (
+              <li key={w.startSec}>
+                {clock(w.startSec)}–{clock(w.endSec)} · {WARNING_LABELS[w.reason]}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {transcription.status === "completed" && !transcription.transcription && (
+        <p className="text-text-secondary">Nenhuma fala detectada no áudio.</p>
+      )}
+
       {/* Completed */}
-      {transcription.status === "completed" && transcription.transcription && (
-        <div className="bg-surface border border-border rounded-2xl overflow-hidden">
+      {(transcription.status === "completed" ||
+        transcription.status === "incomplete") &&
+        transcription.transcription && (
+        <div className="bg-surface border border-border rounded-2xl overflow-clip">
           {/* Transcript header */}
-          <div className="flex items-center justify-between px-8 py-6 border-b border-border">
+          <div className="flex flex-wrap gap-3 items-center justify-between px-5 sm:px-8 py-6 border-b border-border">
             <div className="flex items-center gap-3 text-sm font-mono text-accent uppercase tracking-widest">
               <div className="w-2.5 h-2.5 bg-accent rounded-full" />
               Transcrição
@@ -185,17 +216,19 @@ export function TranscriptionView({ transcriptionId, onBack }: TranscriptionView
           </div>
 
           {/* Transcript body */}
-          <div className="p-10">
+          {transcription.turns?.length ? (
+            <SpeakerTranscript key={transcriptionId} turns={transcription.turns} url={transcription.fileUrl} videoId={transcription.youtubeId} captions={transcription.fromCaptions} />
+          ) : <div className="p-10">
             <p className="text-base leading-8 text-text-secondary whitespace-pre-wrap font-light">
               {transcription.transcription}
             </p>
-          </div>
+          </div>}
 
           {/* Word count footer */}
           <div className="px-10 py-5 border-t border-border">
             <span className="text-xs font-mono text-muted">
-              {transcription.transcription.trim().split(/\s+/).length} palavras ·{" "}
-              {transcription.transcription.length} caracteres
+              {spoken.trim().split(/\s+/).length} palavras ·{" "}
+              {spoken.length} caracteres
             </span>
           </div>
         </div>

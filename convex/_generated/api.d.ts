@@ -8,8 +8,18 @@
  * @module
  */
 
-import type * as gemini from "../gemini.js";
+import type * as audio from "../audio.js";
+import type * as costs from "../costs.js";
+import type * as credits from "../credits.js";
+import type * as repetition from "../repetition.js";
+import type * as scribe from "../scribe.js";
+import type * as silence from "../silence.js";
+import type * as supadata from "../supadata.js";
+import type * as transcribe from "../transcribe.js";
 import type * as transcriptions from "../transcriptions.js";
+import type * as turns from "../turns.js";
+import type * as youtube from "../youtube.js";
+import type * as youtubeActions from "../youtubeActions.js";
 
 import type {
   ApiFromModules,
@@ -18,8 +28,18 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
-  gemini: typeof gemini;
+  audio: typeof audio;
+  costs: typeof costs;
+  credits: typeof credits;
+  repetition: typeof repetition;
+  scribe: typeof scribe;
+  silence: typeof silence;
+  supadata: typeof supadata;
+  transcribe: typeof transcribe;
   transcriptions: typeof transcriptions;
+  turns: typeof turns;
+  youtube: typeof youtube;
+  youtubeActions: typeof youtubeActions;
 }>;
 
 /**

@@ -13,6 +13,7 @@ interface SidebarProps {
 const statusColors: Record<string, string> = {
   processing: "bg-yellow-400",
   completed: "bg-accent",
+  incomplete: "bg-orange-400",
   error: "bg-error",
   uploading: "bg-blue-400",
 };
@@ -81,32 +82,32 @@ export function Sidebar({ currentId, onSelect, onNew }: SidebarProps) {
         ) : (
           <div className="flex flex-col gap-1.5">
             {transcriptions.map((t) => (
-              <button
+              <div
                 key={t._id}
-                onClick={() => onSelect(t._id)}
-                className={`group w-full text-left px-4 py-3.5 rounded-lg transition-all cursor-pointer flex items-center gap-3.5 ${
+                className={`group w-full text-left pr-4 rounded-lg transition-all cursor-pointer flex items-center gap-3.5 ${
                   currentId === t._id
                     ? "bg-accent-dim border border-accent/20"
                     : "hover:bg-surface-hover border border-transparent"
                 }`}
               >
-                <div
+                <button onClick={() => onSelect(t._id)} className="flex items-center gap-3.5 flex-1 min-w-0 pl-4 py-3.5 text-left cursor-pointer">
+                  <span
                   className={`w-2 h-2 rounded-full shrink-0 ${statusColors[t.status] ?? "bg-muted"}`}
                 />
-                <div className="flex-1 min-w-0">
-                  <div
+                  <span
                     className={`text-sm truncate ${currentId === t._id ? "text-accent" : "text-text"}`}
                   >
                     {t.fileName}
-                  </div>
-                </div>
+                  </span>
+                </button>
                 <button
+                  aria-label={`Excluir ${t.fileName}`}
                   onClick={(e) => handleDelete(e, t._id)}
-                  className="opacity-0 group-hover:opacity-100 p-1.5 rounded hover:bg-border transition-all cursor-pointer"
+                  className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 p-1.5 rounded hover:bg-border transition-all cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5 text-muted hover:text-error" />
                 </button>
-              </button>
+              </div>
             ))}
           </div>
         )}
@@ -116,7 +117,7 @@ export function Sidebar({ currentId, onSelect, onNew }: SidebarProps) {
       <div className="pt-6 border-t border-border">
         <div className="flex items-center justify-center">
           <span className="text-[11px] font-mono px-4 py-2 rounded-md bg-accent-dim text-accent border border-accent/20">
-            Gemini AI
+            ElevenLabs · OpenAI
           </span>
         </div>
       </div>
