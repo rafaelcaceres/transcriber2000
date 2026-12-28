@@ -1,3 +1,4 @@
+import { usePassword } from "../lib/password";
 import { useState, useRef } from "react";
 import { useMutation } from "convex/react";
 import { Link2 } from "lucide-react";
@@ -8,6 +9,7 @@ import { formatUSD } from "../lib/formatUSD";
 import { CreditBalance } from "./CreditBalance";
 
 export function YoutubeInput({ onComplete }: {onComplete: (id: string) => void}) {
+  const password = usePassword();
   const create = useMutation(api.transcriptions.createYoutube);
   const [value, setValue] = useState("");
   const [allowScribe, setAllowScribe] = useState(true);
@@ -25,7 +27,7 @@ export function YoutubeInput({ onComplete }: {onComplete: (id: string) => void})
     try {
       const captions = await fetch("/api/captions?id=" + id, {signal: AbortSignal.timeout(20000)})
         .then(r => r.status === 200 ? r.json() : undefined).catch(() => undefined);
-      const row = await create({url: watchUrl(id), allowScribe, captions});
+      const row = await create({password, url: watchUrl(id), allowScribe, captions});
       onComplete(row);
     } catch {
       setError("Não foi possível iniciar a transcrição. Tente novamente.");

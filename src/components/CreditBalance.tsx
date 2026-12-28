@@ -1,3 +1,4 @@
+import { usePassword } from "../lib/password";
 import { useEffect, useState } from "react";
 import { useAction, useQuery } from "convex/react";
 import { RefreshCw } from "lucide-react";
@@ -10,7 +11,8 @@ const date = new Intl.DateTimeFormat("pt-BR", {
 });
 
 export function CreditBalance({ duration }: { duration?: number }) {
-  const runs = useQuery(api.transcriptions.listTranscriptions);
+  const password = usePassword();
+  const runs = useQuery(api.transcriptions.listTranscriptions, { password });
   const fetchBalance = useAction(api.credits.balance);
   const [balance, setBalance] = useState<Awaited<ReturnType<typeof fetchBalance>>>();
   const [refresh, setRefresh] = useState(0);
@@ -25,7 +27,7 @@ export function CreditBalance({ duration }: { duration?: number }) {
     const timer = setTimeout(async () => {
       setLoading(true);
       try {
-        const result = await fetchBalance({});
+        const result = await fetchBalance({ password });
         if (active) setBalance(result);
       } catch {
         if (active) setBalance({ error: "Saldo indisponível. Tente atualizar." });
@@ -34,7 +36,7 @@ export function CreditBalance({ duration }: { duration?: number }) {
       }
     }, 0);
     return () => { active = false; clearTimeout(timer); };
-  }, [fetchBalance, refresh, completed]);
+  }, [fetchBalance, password, refresh, completed]);
 
   const usage = balance && !("error" in balance) ? balance : null;
   const forecast = usage && creditForecast(usage.limit, usage.used, creditRate(runs ?? []), duration);

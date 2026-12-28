@@ -3,15 +3,17 @@
 import { ElevenLabsClient, ElevenLabsError } from "@elevenlabs/elevenlabs-js";
 import { v } from "convex/values";
 import { action } from "./_generated/server";
+import { requirePassword } from "./auth";
 
 // Only expose the usage counters needed by the app, never the full subscription.
 export const balance = action({
-  args: {},
+  args: { password: v.string() },
   returns: v.union(
     v.object({ limit: v.number(), used: v.number(), resetsAt: v.union(v.number(), v.null()) }),
     v.object({ error: v.string() })
   ),
-  handler: async () => {
+  handler: async (_ctx, args) => {
+    requirePassword(args.password);
     const apiKey = process.env.ELEVENLABS_API_KEY;
     if (!apiKey) return { error: "Chave da ElevenLabs ausente no Convex." };
     try {

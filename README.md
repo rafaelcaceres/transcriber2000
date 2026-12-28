@@ -32,6 +32,10 @@ O app tenta as legendas diretas, depois a Supadata em [modo native](https://docs
 e, se autorizado no formulário, o Scribe v3. Consultas à Supadata podem consumir
 créditos mesmo sem legendas. O histórico reutiliza o resultado do mesmo vídeo.
 
+O acesso ao app exige uma senha única, verificada no backend. Defina uma senha longa e
+aleatória em `APP_PASSWORD` no Convex; sem ela, ninguém entra. Trocar o valor encerra
+o acesso dos navegadores que usavam a senha anterior.
+
 ### 4. Rodar o projeto
 
 Em um terminal, mantenha o Convex rodando:

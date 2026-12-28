@@ -1,3 +1,4 @@
+import { usePassword } from "../lib/password";
 import { formatUSD, usd } from "../lib/formatUSD";
 import { useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
@@ -65,7 +66,8 @@ export function RunCost({ run }: { run: Run }) {
 }
 
 export function RecentCosts({ onSelect }: { onSelect: (id: Id<"transcriptions">) => void }) {
-  const recent = useQuery(api.transcriptions.listTranscriptions);
+  const password = usePassword();
+  const recent = useQuery(api.transcriptions.listTranscriptions, { password });
   if (!recent?.length) return null;
   return (
     <section className="rounded-2xl border border-border bg-surface overflow-hidden">

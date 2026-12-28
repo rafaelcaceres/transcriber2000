@@ -1,3 +1,4 @@
+import { usePassword } from "../lib/password";
 import { CreditBalance } from "./CreditBalance";
 import { estimateUsd, models, type Model } from "../../convex/costs";
 import { timestamp } from "../../convex/turns";
@@ -93,6 +94,7 @@ export function FileUpload({ onUploadComplete }: FileUploadProps) {
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  const password = usePassword();
   const generateUploadUrl = useMutation(api.transcriptions.generateUploadUrl);
   const createTranscription = useMutation(api.transcriptions.createTranscription);
 
@@ -124,13 +126,14 @@ export function FileUpload({ onUploadComplete }: FileUploadProps) {
       setIsUploading(true);
 
       try {
-        const uploadUrl = await generateUploadUrl();
+        const uploadUrl = await generateUploadUrl({ password });
 
         const { storageId } = await uploadWithProgress(uploadUrl, file, (f) =>
           setUploadProgress(f * 100)
         );
 
         const transcriptionId = await createTranscription({
+          password,
           fileName: file.name,
           fileId: storageId as Id<"_storage">,
           mimeType: file.type,

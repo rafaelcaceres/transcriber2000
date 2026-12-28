@@ -1,3 +1,4 @@
+import { usePassword } from "../lib/password";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
@@ -19,12 +20,13 @@ const statusColors: Record<string, string> = {
 };
 
 export function Sidebar({ currentId, onSelect, onNew }: SidebarProps) {
-  const transcriptions = useQuery(api.transcriptions.listTranscriptions);
+  const password = usePassword();
+  const transcriptions = useQuery(api.transcriptions.listTranscriptions, { password });
   const deleteTranscription = useMutation(api.transcriptions.deleteTranscription);
 
   const handleDelete = async (e: React.MouseEvent, id: Id<"transcriptions">) => {
     e.stopPropagation();
-    await deleteTranscription({ id });
+    await deleteTranscription({ password, id });
     if (currentId === id) {
       onNew();
     }

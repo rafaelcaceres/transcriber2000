@@ -1,3 +1,4 @@
+import { requirePassword } from "./auth";
 import { youtubeId } from "./youtube";
 import { formatTurns } from "./turns";
 import { v } from "convex/values";
@@ -5,12 +6,17 @@ import { mutation, query, internalQuery, internalMutation } from "./_generated/s
 import { internal } from "./_generated/api";
 import { transcriptionStatus, transcriptionWarning, turn, runCost, transcriptionModel, supadataUsage } from "./schema";
 
-export const generateUploadUrl = mutation(async (ctx) => {
-  return await ctx.storage.generateUploadUrl();
+export const generateUploadUrl = mutation({
+  args: { password: v.string() },
+  handler: async (ctx, args) => {
+    requirePassword(args.password);
+    return await ctx.storage.generateUploadUrl();
+  },
 });
 
 export const createTranscription = mutation({
   args: {
+    password: v.string(),
     model: v.optional(transcriptionModel),
     fileName: v.string(),
     fileId: v.id("_storage"),
@@ -19,6 +25,7 @@ export const createTranscription = mutation({
   },
   returns: v.id("transcriptions"),
   handler: async (ctx, args) => {
+    requirePassword(args.password);
     const model = args.model ?? "scribe_v3";
     const id = await ctx.db.insert("transcriptions", {
       fileName: args.fileName,
@@ -102,8 +109,9 @@ export const getControl = internalQuery({
 });
 
 export const getTranscription = query({
-  args: { id: v.id("transcriptions") },
+  args: { password: v.string(), id: v.id("transcriptions") },
   handler: async (ctx, args) => {
+    requirePassword(args.password);
     const transcription = await ctx.db.get(args.id);
     if (!transcription) return null;
 
@@ -113,7 +121,9 @@ export const getTranscription = query({
 });
 
 export const listTranscriptions = query({
-  handler: async (ctx) => {
+  args: { password: v.string() },
+  handler: async (ctx, args) => {
+    requirePassword(args.password);
     const rows = await ctx.db
       .query("transcriptions")
       .order("desc")
@@ -124,8 +134,9 @@ export const listTranscriptions = query({
 });
 
 export const deleteTranscription = mutation({
-  args: { id: v.id("transcriptions") },
+  args: { password: v.string(), id: v.id("transcriptions") },
   handler: async (ctx, args) => {
+    requirePassword(args.password);
     const transcription = await ctx.db.get(args.id);
     if (transcription) {
       await ctx.db.delete(args.id);
@@ -139,11 +150,12 @@ export const deleteTranscription = mutation({
 
 export const createYoutube = mutation({
   args: {
-    url: v.string(), allowScribe: v.boolean(),
+    password: v.string(), url: v.string(), allowScribe: v.boolean(),
     captions: v.optional(v.object({title: v.string(), seconds: v.number(), turns: v.array(turn)})),
   },
   returns: v.id("transcriptions"),
-  handler: async (ctx, {url, allowScribe, captions}) => {
+  handler: async (ctx, {password, url, allowScribe, captions}) => {
+    requirePassword(password);
     const videoId = youtubeId(url);
     if (!videoId) throw new Error("Link do YouTube inválido.");
     const previous = await ctx.db.query("transcriptions")

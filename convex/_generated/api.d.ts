@@ -9,6 +9,7 @@
  */
 
 import type * as audio from "../audio.js";
+import type * as auth from "../auth.js";
 import type * as costs from "../costs.js";
 import type * as credits from "../credits.js";
 import type * as repetition from "../repetition.js";
@@ -29,6 +30,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   audio: typeof audio;
+  auth: typeof auth;
   costs: typeof costs;
   credits: typeof credits;
   repetition: typeof repetition;

@@ -1,3 +1,4 @@
+import { usePassword } from "../lib/password";
 import { models } from "../../convex/costs";
 import { RunCost } from "./RunCosts";
 import { SpeakerTranscript } from "./SpeakerTranscript";
@@ -62,7 +63,9 @@ interface TranscriptionViewProps {
 }
 
 export function TranscriptionView({ transcriptionId, onBack }: TranscriptionViewProps) {
+  const password = usePassword();
   const transcription = useQuery(api.transcriptions.getTranscription, {
+    password,
     id: transcriptionId,
   });
   const [copied, setCopied] = useState(false);
