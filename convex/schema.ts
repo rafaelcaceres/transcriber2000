@@ -58,6 +58,8 @@ export default defineSchema({
     // aborts if this no longer matches its own runId, so a duplicate chain
     // (e.g. a retried scheduled action) can't clobber the row.
     activeRunId: v.optional(v.string()),
+    // Last sign of life from the processing chain; see failStalled.
+    lastActivityAt: v.optional(v.number()),
     transcription: v.optional(v.string()),
     model: v.optional(transcriptionModel),
     cost: v.optional(runCost),
@@ -73,5 +75,5 @@ export default defineSchema({
     windowCount: v.optional(v.number()),
     status: transcriptionStatus,
     errorMessage: v.optional(v.string()),
-  }).index("by_fileId", ["fileId"]).index("by_youtubeId", ["youtubeId"]),
+  }).index("by_fileId", ["fileId"]).index("by_youtubeId", ["youtubeId"]).index("by_status", ["status"]),
 });

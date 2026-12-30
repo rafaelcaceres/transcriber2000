@@ -12,6 +12,7 @@ import type * as audio from "../audio.js";
 import type * as auth from "../auth.js";
 import type * as costs from "../costs.js";
 import type * as credits from "../credits.js";
+import type * as crons from "../crons.js";
 import type * as repetition from "../repetition.js";
 import type * as scribe from "../scribe.js";
 import type * as silence from "../silence.js";
@@ -33,6 +34,7 @@ declare const fullApi: ApiFromModules<{
   auth: typeof auth;
   costs: typeof costs;
   credits: typeof credits;
+  crons: typeof crons;
   repetition: typeof repetition;
   scribe: typeof scribe;
   silence: typeof silence;

@@ -77,6 +77,30 @@ export const finishScribe = internalMutation({
   },
 });
 
+// A single action lives at most 10 minutes, and retries wait under a minute, so
+// a row silent for longer than this has no action left working on it.
+const STALLED_AFTER_MS = 15 * 60 * 1000;
+
+// Convex doesn't re-run an action that crashes or times out, so its row would
+// stay "processing" forever (and block new attempts at the same video).
+export const failStalled = internalMutation({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx) => {
+    const cutoff = Date.now() - STALLED_AFTER_MS;
+    const rows = await ctx.db.query("transcriptions")
+      .withIndex("by_status", q => q.eq("status", "processing")).take(50);
+    for (const row of rows) {
+      if ((row.lastActivityAt ?? row._creationTime) >= cutoff) continue;
+      await ctx.db.patch(row._id, {
+        status: "error",
+        errorMessage: "A transcrição foi interrompida. Envie o arquivo ou o link novamente.",
+      });
+    }
+    return null;
+  },
+});
+
 export const updateTranscription = internalMutation({
   args: {
     id: v.id("transcriptions"),
@@ -93,7 +117,7 @@ export const updateTranscription = internalMutation({
   },
   handler: async (ctx, args) => {
     const { id, ...updates } = args;
-    await ctx.db.patch(id, updates);
+    await ctx.db.patch(id, { ...updates, lastActivityAt: Date.now() });
   },
 });
 
@@ -200,7 +224,7 @@ export const resolveYoutube = internalMutation({
         status: "completed", progress: 100, cost: {seconds, usdPerHour: 0, credits: 0},
       });
     } else if (allowScribe) {
-      await ctx.db.patch(id, {fileName, model: "scribe_v3"});
+      await ctx.db.patch(id, {fileName, model: "scribe_v3", lastActivityAt: Date.now()});
       await ctx.scheduler.runAfter(0, internal.scribe.transcribe, {id, videoId: row.youtubeId});
     } else {
       await ctx.db.patch(id, {fileName, status: "error",
